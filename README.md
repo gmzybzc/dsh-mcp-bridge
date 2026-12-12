@@ -4,7 +4,7 @@ Expose **any stdio MCP server** as native DeepSeek Harness tools. Host-only plug
 
 Built for one job: let a DSH agent drive a browser through the official **Microsoft Playwright MCP** server, attached to the Edge/Chrome you are already using.
 
-> **0.4.0** — the browser tools unload when the browsing turn ends (and right after `edge_close`); later requests carry only `edge_tools`. The MCP process and the open browser session stay alive, so reloading is one cheap call. See [Unload after use](#unload-after-use-default).
+> **0.6.6** — hardened bridge lifecycle and tool planning (EPIPE recovery, spawn fast-fail, NaN timeouts, unique temp names, enum passthrough, name dedupe). 0.6.0 keeps only the newest N files in Playwright's output dir; 0.5.0 added `MCP_BRIDGE_IMAGES` (omit/only); 0.4.0 unloads the browser tools when the turn ends.
 
 ## What it does
 
