@@ -37,7 +37,7 @@
     "url": "git+https://github.com/imaused/dsh-mcp-bridge.git"
   },
   "scripts": {
-    "test": "node --test test/bridge.test.mjs test/cleanup.test.mjs test/convert.test.mjs test/lazy.test.mjs test/wiring.test.mjs"
+    "test": "node --test test/bridge.test.mjs test/cleanup.test.mjs test/convert.test.mjs test/lazy.test.mjs test/restart.test.mjs test/wiring.test.mjs"
   },
   "dsh": {
     "bundle": {
