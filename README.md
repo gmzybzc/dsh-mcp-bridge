@@ -8,7 +8,7 @@ Built for one job: let a DSH agent drive a browser through the official **Micros
 
 ## What it does
 
-1. On load, spawns the MCP server once (default `npx --yes @playwright/mcp@latest --cdp-endpoint=msedge`) and calls `initialize` + `tools/list`.
+1. On load, spawns the MCP server once (default `npx --yes @playwright/mcp@latest --cdp-endpoint=msedge`) and calls `initialize` + `tools/list`. If that process later dies, it is restarted with a backoff and the loaded tools are re-registered — see [Failure behaviour](#a-crash-after-startup-is-not-fatal-self-healing).
 2. Registers **one** bootstrap tool, `edge_tools` (name configurable). Its description is deliberately short and states when to call it — and when not to.
 3. When the model calls `edge_tools`, the bridge registers the real `edge_*` tools **for that Agent only**, hides the bootstrap entry, and forwards every call to MCP `tools/call`. Screenshots are written to a temp file and returned as a path, not as base64.
 4. **Unload after use**: when that turn ends (`session/event` → `turn/end`), the per-Agent tools are removed and `edge_tools` becomes visible again, so every later request is back to one small schema. `edge_close` releases immediately, and an idle countdown (`MCP_BRIDGE_RELEASE_MS`, default 3 min) is the backstop. The MCP process and the open browser session stay alive, so reloading is one cheap call. On `agent/disposed` (and on plugin dispose) the same teardown runs.
@@ -94,6 +94,9 @@ Restart DSH (or rely on hot-load) and open a new session. The default MCP comman
 | `MCP_BRIDGE_TOOLS` | unset | Comma-separated allow-list of MCP tool names |
 | `MCP_BRIDGE_TIMEOUT` | `120000` | Per-call timeout (ms) |
 | `MCP_BRIDGE_INIT_TIMEOUT` | `30000` | Startup timeout (ms) |
+| `MCP_BRIDGE_RESTART_MAX` | `3` | Automatic restarts allowed inside the window after an unexpected exit; `0` = no self-healing (every call fails fast until the plugin reloads) |
+| `MCP_BRIDGE_RESTART_WINDOW_MS` | `300000` | Sliding window (ms) the restart budget is counted over |
+| `MCP_BRIDGE_RESTART_BACKOFF_MS` | `1000` | Base delay before the first restart (ms); doubles per consecutive failure, so 1s, 2s, 4s, … |
 
 ## Prerequisite for the Edge/Chrome you are already using
 
@@ -102,6 +105,15 @@ Open `edge://inspect/#remote-debugging` (or `chrome://inspect/#remote-debugging`
 ## Failure behaviour
 
 If the MCP server cannot start or does not answer, the plugin **registers nothing and logs the reason** — it never throws, so it cannot take the host boot down. Check `MCP_BRIDGE_INIT_TIMEOUT` and the stderr tail printed in the DSH console.
+
+### A crash after startup is not fatal (self-healing)
+
+A stdio server does die mid-session (an `npx` update, a closed browser, an out-of-memory Node). The bridge watches the child's `exit` and treats any exit it did not ask for as a crash — `edge_close` only unloads tools and leaves the process up, so it is not one:
+
+- **Restart with backoff.** The first attempt waits `MCP_BRIDGE_RESTART_BACKOFF_MS` (default 1 s) and the delay doubles per consecutive failure (1 s, 2 s, 4 s, …). At most `MCP_BRIDGE_RESTART_MAX` attempts (default 3) are allowed inside the sliding `MCP_BRIDGE_RESTART_WINDOW_MS` window (default 5 min); attempts older than the window no longer count, so a server that dies once an hour heals indefinitely while a crash loop is abandoned quickly and logged as `giving up`.
+- **Full re-initialization.** A successful restart re-runs `initialize` + `tools/list`. Every Agent that had the real `edge_*` tools loaded gets them **re-registered under the same names**, and the `edge_tools` entry stays hidden for it. Agents that never activated are untouched; if a reload fails, that Agent falls back to a visible `edge_tools` instead of a dead tool set.
+- **Fast, structured failure while down.** During a restart, and permanently after the budget is spent, no call ever hangs or throws into the host. Tools return `{"ok": false, "error": {"code": "mcp_server_restarting", "retryable": true}}`, and `edge_tools` returns `{"activated": false, "tools": [], "error": {"code": "mcp_server_restarting", …}}` instead of pretending to activate. Once the bridge gives up it unloads the dead tool sets, makes `edge_tools` visible again and answers with `mcp_server_unavailable`; with `MCP_BRIDGE_RESTART_MAX=0` the code is `mcp_server_restart_disabled` from the very first crash. Reloading the plugin is then the only cure.
+- **Eager mode** (`MCP_BRIDGE_EAGER=1`) keeps the names registered at load and they start working again as soon as the restart succeeds; a changed tool list is logged, not silently re-registered mid-session.
 
 ## Privacy
 
