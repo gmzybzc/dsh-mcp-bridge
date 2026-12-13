@@ -4,6 +4,8 @@ Expose **any stdio MCP server** as native DeepSeek Harness tools. Host-only plug
 
 Built for one job: let a DSH agent drive a browser through the official **Microsoft Playwright MCP** server, attached to the Edge/Chrome you are already using.
 
+> **0.7.2** — works on DSH 0.3.0-rc.1 again: `dsh-tools` 0.3 rejects object JSON schemas that omit `additionalProperties`, which made the bootstrap registration fail silently (`unsupported JSON schema: schema.additionalProperties must be explicitly true or false`). The bootstrap output schema now states it explicitly.
+>
 > **0.7.0** — crashes after startup now self-heal: the bridge restarts the MCP server with exponential backoff inside a sliding budget and re-registers the loaded tools (`MCP_BRIDGE_RESTART_MAX` / `MCP_BRIDGE_RESTART_WINDOW_MS` / `MCP_BRIDGE_RESTART_BACKOFF_MS`; `MAX=0` disables). 0.6.6 hardened the bridge lifecycle; 0.6.0 keeps only the newest N files in Playwright's output dir; 0.5.0 added `MCP_BRIDGE_IMAGES`.
 
 ## What it does
